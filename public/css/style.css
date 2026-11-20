@@ -145,6 +145,16 @@ button.gray:hover:not(:disabled) { background: #475569; }
 .players { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 .feed .attempt { font-weight: 400; color: var(--muted); font-size: 0.85rem; }
 
+/* Player: own answers this round */
+.my-answers { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 14px; }
+.my-answers h2 { font-size: 0.95rem; margin: 0 0 10px; color: var(--muted); }
+.my-answers ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.my-answers li { background: #eef0f6; border-radius: 10px; padding: 10px 12px; }
+.my-answers li.new { animation: pop 0.25s ease-out; }
+.my-answers .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.my-answers .meta { font-size: 0.8rem; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.my-answers .meta strong { color: var(--primary); }
+
 .toggle { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; font-weight: 500; cursor: pointer; }
 .toggle input { width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; }
 

@@ -27,6 +27,8 @@ const STRINGS = {
     'player.status.sent': 'Đã gửi thành công! Thời gian: {time} giây',
     'player.status.sentMore': 'Đã gửi {count} lần (lần gần nhất: {time} giây) – bạn có thể gửi tiếp.',
     'player.roomClosed': 'Phòng đã đóng.',
+    'player.yourAnswers': 'Câu trả lời của bạn',
+    'player.attempt': 'Lần {n}',
 
     'host.title': 'Ask & Answer – Host',
     'host.subtitle': 'Tạo phòng, mở câu hỏi và xem câu trả lời theo thời gian thực.',
@@ -84,6 +86,8 @@ const STRINGS = {
     'player.status.sentMore': ({ count, time }) =>
       `Sent ${count === 1 ? 'once' : `${count} times`} (latest: ${time} s) – you can send more.`,
     'player.roomClosed': 'The room has been closed.',
+    'player.yourAnswers': ({ n }) => (n === 1 ? 'Your answer' : 'Your answers'),
+    'player.attempt': 'Attempt {n}',
 
     'host.title': 'Ask & Answer – Host',
     'host.subtitle': 'Create a room, open questions and watch answers arrive in real time.',
@@ -140,6 +144,8 @@ const STRINGS = {
     'player.status.sent': 'Envoyé ! Temps : {time} s',
     'player.status.sentMore': "Envoyé {count} fois (dernier : {time} s) – vous pouvez en envoyer d'autres.",
     'player.roomClosed': 'La salle a été fermée.',
+    'player.yourAnswers': ({ n }) => (n === 1 ? 'Votre réponse' : 'Vos réponses'),
+    'player.attempt': 'Essai {n}',
 
     'host.title': 'Ask & Answer – Hôte',
     'host.subtitle': 'Créez une salle, ouvrez des questions et suivez les réponses en temps réel.',

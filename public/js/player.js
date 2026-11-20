@@ -15,26 +15,56 @@ const answerInput = $('answerInput');
 const submitBtn = $('submitBtn');
 const answerError = $('answerError');
 const charCount = $('charCount');
+const myAnswersEl = $('myAnswers');
+const myAnswersList = $('myAnswersList');
 
 let session = null;        // { code, name } once joined
 let roundStatus = 'idle';  // mirrors the server: idle | open | locked
 let roundId = 0;           // changes whenever the host opens a new question
 let allowMultiple = false; // host setting: can we keep answering after the first submit?
-let submitted = null;      // { count, responseTime of the latest } after a successful submit this round
+let mine = [];             // our answers this round, oldest first: [{ text, responseTime, attempt }]
+let renderedMine = 0;      // how many of them are already on screen
 
 // Prefill the room code from ?room=XXXXX (handy for sharing a link).
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) roomCodeInput.value = urlRoom.toUpperCase();
 
+// The answers we sent this round, so players can review them after submitting.
+function renderMine() {
+  myAnswersEl.classList.toggle('hidden', mine.length === 0);
+  $('myAnswersTitle').textContent = t('player.yourAnswers', { n: mine.length });
+  myAnswersList.replaceChildren(
+    ...mine.map((a, i) => {
+      const li = document.createElement('li');
+      if (i >= renderedMine) li.classList.add('new'); // only animate answers not shown before
+      // textContent (not innerHTML): the answer is user input.
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = mine.length > 1 ? `${t('player.attempt', { n: a.attempt })} · ` : '';
+      const time = document.createElement('strong');
+      time.textContent = `${a.responseTime.toFixed(2)}s`;
+      meta.appendChild(time);
+      const text = document.createElement('div');
+      text.className = 'text';
+      text.textContent = a.text;
+      li.append(text, meta);
+      return li;
+    })
+  );
+  renderedMine = mine.length;
+}
+
 function render(focus = true) {
-  const canAnswer = roundStatus === 'open' && (!submitted || allowMultiple);
+  const latest = mine[mine.length - 1];
+  const canAnswer = roundStatus === 'open' && (!latest || allowMultiple);
   answerInput.disabled = !canAnswer;
   submitBtn.disabled = !canAnswer;
+  renderMine();
 
   statusEl.className = 'status';
-  if (submitted) {
+  if (latest) {
     statusEl.classList.add('sent');
-    const params = { count: submitted.count, time: submitted.responseTime.toFixed(2) };
+    const params = { count: mine.length, time: latest.responseTime.toFixed(2) };
     statusEl.textContent = t(canAnswer ? 'player.status.sentMore' : 'player.status.sent', params);
   } else if (roundStatus === 'open') {
     statusEl.classList.add('open');
@@ -64,7 +94,7 @@ function join(code, name) {
     roundStatus = res.state.status;
     roundId = res.state.roundId;
     allowMultiple = res.state.allowMultiple;
-    submitted = res.myAnswers;
+    mine = res.myAnswers || [];
 
     $('roomLabel').textContent = session.code;
     $('nameLabel').textContent = session.name;
@@ -116,7 +146,7 @@ answerForm.addEventListener('submit', (e) => {
   // player:answer — send the text; the server replies with our response time.
   socket.emit('player:answer', { text }, (res) => {
     if (res.ok) {
-      submitted = { count: res.count, responseTime: res.responseTime };
+      mine.push(res.answer);
       clearAnswerBox();
     } else {
       showError(answerError, res);
@@ -129,11 +159,11 @@ answerForm.addEventListener('submit', (e) => {
 socket.on('round:state', (state) => {
   if (state.roundId !== roundId) {
     // A new round started: forget the previous answer.
-    submitted = null;
+    mine = [];
     clearAnswerBox();
     setI18nText(answerError, null);
   }
-  if (state.status === 'idle') submitted = null;
+  if (state.status === 'idle') mine = []; // host cleared the round
   roundId = state.roundId;
   roundStatus = state.status;
   allowMultiple = state.allowMultiple;

@@ -58,10 +58,11 @@ function playerList(room) {
   return [...room.players.values()];
 }
 
-// A player's answers this round: { count, responseTime of the latest } or null.
+// A player's answers this round, oldest first: [{ text, responseTime, attempt }].
 function myAnswers(room, name) {
-  const mine = room.answers.filter((a) => a.name.toLowerCase() === name.toLowerCase());
-  return mine.length ? { count: mine.length, responseTime: mine[mine.length - 1].responseTime } : null;
+  return room.answers
+    .filter((a) => a.name.toLowerCase() === name.toLowerCase())
+    .map(({ text, responseTime, attempt }) => ({ text, responseTime, attempt }));
 }
 
 // Send the full room snapshot to the host (used on create/rejoin/reset).
@@ -198,7 +199,7 @@ io.on('connection', (socket) => {
       ok: true,
       name,
       state: publicState(room),
-      // Lets a reconnecting player keep their "already answered" status.
+      // Lets a reconnecting player keep their "already answered" status and see what they sent.
       myAnswers: myAnswers(room, name),
     });
     if (room.hostSocketId) io.to(room.hostSocketId).emit('host:players', playerList(room));
@@ -227,7 +228,7 @@ io.on('connection', (socket) => {
     room.answerCounts.set(key, answer.attempt);
     room.answers.push(answer); // arrival order == time order, so the list stays sorted
 
-    ack?.({ ok: true, responseTime: answer.responseTime, count: answer.attempt });
+    ack?.({ ok: true, answer: { text, responseTime: answer.responseTime, attempt: answer.attempt } });
     // Push the new answer to the host immediately.
     if (room.hostSocketId) io.to(room.hostSocketId).emit('host:answer', answer);
   });
