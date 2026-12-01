@@ -1,5 +1,5 @@
 // Player client: join a room, wait for the host to open a round, submit an answer
-// (or several, if the host allows multiple answers), as plain text or as code.
+// (or several, if the host allows multiple answers): plain text, code, or the options of a choice question.
 const socket = io();
 
 const $ = (id) => document.getElementById(id);
@@ -16,6 +16,8 @@ const submitBtn = $('submitBtn');
 const answerError = $('answerError');
 const charCount = $('charCount');
 const modeButtons = document.querySelectorAll('.mode-switch button');
+const choiceAnswer = $('choiceAnswer');
+const choiceList = $('choiceList');
 const myAnswersEl = $('myAnswers');
 const myAnswersList = $('myAnswersList');
 
@@ -23,11 +25,14 @@ let session = null;        // { code, name } once joined
 let roundStatus = 'idle';  // mirrors the server: idle | open | locked
 let roundId = 0;           // changes whenever the host opens a new question
 let question = '';         // set by the host when opening the round; may be empty
+let quiz = { questionType: 'free', options: [], multiChoice: false, correct: [] }; // correct stays empty until locked
+let shownOptions = '';     // identifies the options on screen, so a re-render keeps the selection
 let allowMultiple = false; // host setting: can we keep answering after the first submit?
-let mine = [];             // our answers this round, oldest first: [{ type, text, responseTime, attempt }]
+let mine = [];             // our answers this round, oldest first: [{ type, text, choices, responseTime, attempt }]
 let renderedMine = 0;      // how many of them are already on screen
 
 const MAX_LENGTH = { text: 500, code: 5000 }; // keep in sync with MAX_ANSWER_LENGTH in server.js
+const LETTERS = 'ABCDEFGH';
 const INDENT = '  ';
 let mode = 'text';         // how the next answer is sent: text | code
 let tabLeaves = false;     // after Esc, Tab moves focus out of the code box instead of indenting
@@ -35,6 +40,74 @@ let tabLeaves = false;     // after Esc, Tab moves focus out of the code box ins
 // Prefill the room code from ?room=XXXXX (handy for sharing a link).
 const urlRoom = new URLSearchParams(location.search).get('room');
 if (urlRoom) roomCodeInput.value = urlRoom.toUpperCase();
+
+function setRound(state) {
+  roundStatus = state.status;
+  roundId = state.roundId;
+  question = state.question;
+  allowMultiple = state.allowMultiple;
+  const { questionType, options, multiChoice, correct } = state;
+  quiz = { questionType, options, multiChoice, correct };
+}
+
+function isChoice() {
+  return quiz.questionType === 'choice';
+}
+
+function isRevealed() {
+  return isChoice() && quiz.correct.length > 0;
+}
+
+function isRight(a) {
+  return a.choices.length === quiz.correct.length && a.choices.every((i) => quiz.correct.includes(i));
+}
+
+function selectedChoices() {
+  return [...choiceList.querySelectorAll('input:checked')].map((input) => Number(input.value));
+}
+
+// The options of a choice question; once locked, the right ones and our wrong picks are marked.
+function renderChoices(canAnswer, latest) {
+  $('freeAnswer').classList.toggle('hidden', isChoice());
+  choiceAnswer.classList.toggle('hidden', !isChoice());
+  choiceAnswer.disabled = !canAnswer;
+  $('choiceHint').textContent = t(quiz.multiChoice ? 'player.pickMany' : 'player.pickOne');
+
+  const key = JSON.stringify([roundId, quiz.options, quiz.multiChoice]);
+  if (key !== shownOptions) {
+    shownOptions = key;
+    choiceList.replaceChildren(
+      ...quiz.options.map((option, i) => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = quiz.multiChoice ? 'checkbox' : 'radio';
+        input.name = 'choice';
+        input.value = i;
+        const letter = document.createElement('strong');
+        letter.textContent = LETTERS[i];
+        const text = document.createElement('span');
+        text.textContent = option; // textContent (not innerHTML): host input
+        const mark = document.createElement('span');
+        mark.className = 'mark';
+        label.append(input, letter, text, mark);
+        return label;
+      })
+    );
+  }
+
+  [...choiceList.children].forEach((label, i) => {
+    const input = label.querySelector('input');
+    const picked = Boolean(latest?.choices.includes(i));
+    if (!canAnswer && (latest || isRevealed())) input.checked = picked; // show what was sent
+    const right = isRevealed() && quiz.correct.includes(i);
+    const wrong = isRevealed() && picked && !right;
+    label.classList.toggle('right', right);
+    label.classList.toggle('wrong', wrong);
+    label.querySelector('.mark').textContent = right ? `✓ ${t('player.rightOption')}` : wrong ? '✗' : '';
+  });
+}
+
+choiceList.addEventListener('change', () => syncSubmit());
 
 // The answers we sent this round, so players can review them after submitting.
 function renderMine() {
@@ -55,6 +128,10 @@ function renderMine() {
       text.className = a.type === 'code' ? 'code-block' : 'text';
       if (a.type === 'code') text.tabIndex = 0; // scrollable by keyboard
       text.textContent = a.text;
+      if (a.type === 'choice') {
+        text.textContent = a.choices.map((n) => `${LETTERS[n]}. ${quiz.options[n]}`).join('\n');
+        if (isRevealed()) text.classList.add(isRight(a) ? 'right' : 'wrong');
+      }
       li.append(text, meta);
       return li;
     })
@@ -66,13 +143,18 @@ function render(focus = true) {
   const latest = mine[mine.length - 1];
   const canAnswer = roundStatus === 'open' && (!latest || allowMultiple);
   answerInput.disabled = !canAnswer;
+  renderChoices(canAnswer, latest);
   syncSubmit();
   renderMine();
   $('question').classList.toggle('hidden', !question);
   $('questionText').textContent = question; // textContent (not innerHTML): host input
 
   statusEl.className = 'status';
-  if (latest) {
+  if (latest && isRevealed()) {
+    const right = isRight(latest);
+    statusEl.classList.add(right ? 'open' : 'locked'); // green / red
+    statusEl.textContent = t(right ? 'player.status.right' : 'player.status.wrong', { time: latest.responseTime.toFixed(2) });
+  } else if (latest) {
     statusEl.classList.add('sent');
     const params = { count: mine.length, time: latest.responseTime.toFixed(2) };
     statusEl.textContent = t(canAnswer ? 'player.status.sentMore' : 'player.status.sent', params);
@@ -85,7 +167,7 @@ function render(focus = true) {
   } else {
     statusEl.textContent = t('player.status.waiting');
   }
-  if (canAnswer && focus) answerInput.focus();
+  if (canAnswer && focus && !isChoice()) answerInput.focus();
 }
 
 function join(code, name) {
@@ -101,10 +183,7 @@ function join(code, name) {
     }
     session = { code: res.state.code, name: res.name };
     sessionStorage.setItem('aa-player', JSON.stringify(session));
-    roundStatus = res.state.status;
-    roundId = res.state.roundId;
-    question = res.state.question;
-    allowMultiple = res.state.allowMultiple;
+    setRound(res.state);
     mine = res.myAnswers || [];
 
     $('roomLabel').textContent = session.code;
@@ -127,7 +206,8 @@ function isTooLong() {
 }
 
 function syncSubmit() {
-  submitBtn.disabled = answerInput.disabled || isTooLong();
+  // answerInput is disabled whenever we cannot answer, whatever the question type.
+  submitBtn.disabled = answerInput.disabled || (isChoice() ? !selectedChoices().length : isTooLong());
 }
 
 // Grow the textarea with its content and show how many characters are used.
@@ -226,18 +306,21 @@ answerInput.addEventListener('keydown', (e) => {
 
 answerForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  const text = answerInput.value; // the server trims it (code keeps its indentation)
-  if (!text.trim() || submitBtn.disabled) return;
+  // The server trims text (code keeps its indentation).
+  const payload = isChoice() ? { choices: selectedChoices() } : { text: answerInput.value, type: mode };
+  if (submitBtn.disabled || (!isChoice() && !payload.text.trim())) return;
 
   answerInput.disabled = true; // lock immediately to prevent double-submits
+  choiceAnswer.disabled = true;
   submitBtn.disabled = true;
   setI18nText(answerError, null);
 
-  // player:answer — send the text; the server replies with our response time.
-  socket.emit('player:answer', { text, type: mode }, (res) => {
+  // player:answer — send the answer; the server replies with our response time.
+  socket.emit('player:answer', payload, (res) => {
     if (res.ok) {
       mine.push(res.answer);
       clearAnswerBox();
+      for (const input of choiceList.querySelectorAll('input')) input.checked = false;
     } else {
       showError(answerError, res);
     }
@@ -254,10 +337,7 @@ socket.on('round:state', (state) => {
     setI18nText(answerError, null);
   }
   if (state.status === 'idle') mine = []; // host cleared the round
-  roundId = state.roundId;
-  roundStatus = state.status;
-  question = state.question;
-  allowMultiple = state.allowMultiple;
+  setRound(state);
   render();
 });
 

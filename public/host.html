@@ -37,14 +37,28 @@
           <div id="status" class="status" style="margin:0;flex:1">Chưa mở câu hỏi</div>
           <div id="timer" class="timer">0.00s</div>
         </div>
+        <div id="typeSwitch" class="mode-switch" role="group" data-i18n-aria-label="host.questionType" aria-label="Dạng câu hỏi">
+          <button type="button" data-type="free" aria-pressed="true" data-i18n="host.typeFree">Tự luận</button>
+          <button type="button" data-type="choice" aria-pressed="false" data-i18n="host.typeChoice">Trắc nghiệm</button>
+        </div>
         <div class="question-field">
           <label for="questionInput" data-i18n="host.question">Nội dung câu hỏi (không bắt buộc)</label>
           <textarea id="questionInput" rows="2" autocomplete="off" placeholder="Nhập câu hỏi, người chơi sẽ thấy khi bạn mở câu hỏi" data-i18n-placeholder="host.questionPh"></textarea>
           <div id="questionCount" class="char-count">0/2000</div>
         </div>
+        <fieldset id="choiceEditor" class="choice-editor hidden">
+          <legend data-i18n="host.options">Các lựa chọn (đánh dấu đáp án đúng)</legend>
+          <ul id="optionList"></ul>
+          <button id="addOptionBtn" type="button" class="small" data-i18n="host.addOption">+ Thêm lựa chọn</button>
+          <label class="toggle">
+            <input id="multiChoiceToggle" type="checkbox" />
+            <span data-i18n="host.multiChoice">Cho phép chọn nhiều đáp án</span>
+          </label>
+        </fieldset>
+        <p id="startHint" class="hint"></p>
         <div class="controls">
           <button id="startBtn" class="green">MỞ CÂU HỎI</button>
-          <button id="lockBtn" class="orange" disabled data-i18n="host.lock">KHÓA / DỪNG</button>
+          <button id="lockBtn" class="orange" disabled>KHÓA / DỪNG</button>
           <button id="resetBtn" class="gray" data-i18n="host.reset">XÓA LƯỢT</button>
         </div>
         <label class="toggle">

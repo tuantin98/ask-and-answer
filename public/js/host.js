@@ -10,6 +10,9 @@ const startBtn = $('startBtn');
 const lockBtn = $('lockBtn');
 const resetBtn = $('resetBtn');
 const questionInput = $('questionInput');
+const typeButtons = document.querySelectorAll('#typeSwitch button');
+const choiceEditor = $('choiceEditor');
+const optionList = $('optionList');
 const feed = $('feed');
 
 let roomCode = sessionStorage.getItem('aa-host-room');
@@ -22,6 +25,10 @@ let rafId = null;
 const feedRows = new Map();     // answer key -> its <li>, reused so scroll and selection survive new answers
 const expandedCode = new Set(); // keys of code answers the host expanded
 const MAX_QUESTION_LENGTH = 2000; // keep in sync with MAX_QUESTION_LENGTH in server.js
+const MAX_OPTIONS = 8;          // keep in sync with MAX_OPTIONS in server.js
+const MAX_OPTION_LENGTH = 200;  // keep in sync with MAX_OPTION_LENGTH in server.js
+const LETTERS = 'ABCDEFGH';
+let editor = newEditor();       // the question being written, or the one in play once opened
 const COLLAPSED_LINES = 12;     // longer code starts collapsed (see .code-block.collapsed)
 
 // ---------------------------------------------------------------- rendering
@@ -31,10 +38,45 @@ function renderStatus() {
   statusEl.textContent = t(`host.status.${roundStatus}`);
   lockBtn.disabled = roundStatus !== 'open';
   // Reopening a locked round resumes it (answers kept); only "XÓA LƯỢT" clears them.
-  startBtn.disabled = roundStatus === 'open' || isQuestionTooLong();
+  const problem = startProblem();
+  startBtn.disabled = roundStatus === 'open' || isQuestionTooLong() || Boolean(problem);
+  setI18nText($('startHint'), problem);
   // The question is fixed once players have seen it; clearing the round allows a new one.
-  questionInput.readOnly = roundStatus !== 'idle';
+  const idle = roundStatus === 'idle';
+  questionInput.readOnly = !idle;
+  choiceEditor.disabled = !idle;
+  choiceEditor.classList.toggle('hidden', editor.type !== 'choice');
+  for (const btn of typeButtons) {
+    btn.disabled = !idle;
+    btn.setAttribute('aria-pressed', btn.dataset.type === editor.type);
+  }
+  lockBtn.textContent = t(editor.type === 'choice' ? 'host.lockReveal' : 'host.lock');
   startBtn.textContent = t(roundStatus === 'locked' ? 'host.reopen' : 'host.start');
+}
+
+function newEditor(type = 'free', multiChoice = false) {
+  return { question: '', type, multiChoice, options: ['', '', '', ''], correct: [] };
+}
+
+// What host:start sends: blank options are dropped and the correct ones renumbered.
+function editorPayload() {
+  const filled = editor.options.map((text, i) => ({ text: text.trim(), right: editor.correct.includes(i) })).filter((o) => o.text);
+  return {
+    question: editor.question,
+    type: editor.type,
+    multiChoice: editor.multiChoice,
+    options: filled.map((o) => o.text),
+    correct: filled.flatMap((o, i) => (o.right ? [i] : [])),
+  };
+}
+
+// Translation key saying why the question cannot be (re)opened, or null.
+function startProblem() {
+  if (editor.type !== 'choice' || roundStatus === 'open') return null;
+  if (roundStatus === 'locked') return 'host.revealed';
+  const { options, correct } = editorPayload();
+  if (options.length < 2) return 'host.needOptions';
+  return correct.length ? null : 'host.needCorrect';
 }
 
 function isQuestionTooLong() {
@@ -52,12 +94,72 @@ function syncQuestionBox() {
   renderStatus();
 }
 
+// One row per option: correct mark, letter, text and remove button.
+function optionRow(text, i) {
+  const li = document.createElement('li');
+  const mark = document.createElement('input');
+  mark.type = editor.multiChoice ? 'checkbox' : 'radio';
+  mark.name = 'correct';
+  mark.checked = editor.correct.includes(i);
+  mark.title = t('host.markCorrect', { letter: LETTERS[i] });
+  mark.setAttribute('aria-label', mark.title);
+  mark.addEventListener('change', () => {
+    editor.correct = [...optionList.querySelectorAll('[name=correct]')].flatMap((m, n) => (m.checked ? [n] : []));
+    draftChanged();
+  });
+
+  const letter = document.createElement('strong');
+  letter.textContent = LETTERS[i];
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.maxLength = MAX_OPTION_LENGTH;
+  input.autocomplete = 'off';
+  input.value = text;
+  input.placeholder = t('host.optionPh', { letter: LETTERS[i] });
+  input.setAttribute('aria-label', input.placeholder);
+  input.addEventListener('input', () => {
+    editor.options[i] = input.value;
+    draftChanged();
+  });
+
+  const remove = smallButton('×');
+  remove.setAttribute('aria-label', t('host.removeOption', { letter: LETTERS[i] }));
+  remove.classList.toggle('hidden', editor.options.length <= 2 || roundStatus !== 'idle');
+  remove.addEventListener('click', () => {
+    editor.options.splice(i, 1);
+    editor.correct = editor.correct.filter((c) => c !== i).map((c) => (c > i ? c - 1 : c));
+    draftChanged();
+    renderOptions();
+  });
+
+  li.append(mark, letter, input, remove);
+  return li;
+}
+
+function renderOptions() {
+  optionList.replaceChildren(...editor.options.map(optionRow));
+  $('multiChoiceToggle').checked = editor.multiChoice;
+  $('addOptionBtn').classList.toggle('hidden', editor.options.length >= MAX_OPTIONS || roundStatus !== 'idle');
+}
+
 // The draft (a question not opened yet) survives a page reload.
-function setQuestion(text, draft) {
-  questionInput.value = text;
-  if (draft) sessionStorage.setItem('aa-host-question', text);
-  else sessionStorage.removeItem('aa-host-question');
+function draftChanged() {
+  sessionStorage.setItem('aa-host-draft', JSON.stringify(editor));
   syncQuestionBox();
+}
+
+// Show another question: the one in play, or a blank one.
+function setEditor(next) {
+  editor = next;
+  sessionStorage.removeItem('aa-host-draft');
+  questionInput.value = editor.question;
+  renderOptions();
+  syncQuestionBox();
+}
+
+function isRight(a) {
+  return a.choices.length === editor.correct.length && a.choices.every((i) => editor.correct.includes(i));
 }
 
 function answerKey(a) {
@@ -150,6 +252,12 @@ function answerRow(a) {
     const span = document.createElement('span');
     span.className = cls;
     span.textContent = text;
+    if (cls === 'answer' && a.type === 'choice') {
+      const right = isRight(a);
+      span.textContent = a.choices.map((n) => `${LETTERS[n]}. ${editor.options[n]}`).join('\n');
+      span.classList.add(right ? 'right' : 'wrong');
+      span.title = t(right ? 'host.right' : 'host.wrong');
+    }
     li.appendChild(span);
   }
   if (a.attempt > 1) {
@@ -267,13 +375,38 @@ $('createBtn').addEventListener('click', createRoom);
 $('newRoomBtn').addEventListener('click', () => {
   if (confirm(t('host.confirmNewRoom'))) createRoom();
 });
-startBtn.addEventListener('click', () => socket.emit('host:start', { question: questionInput.value }));
+startBtn.addEventListener('click', () => {
+  socket.emit('host:start', editorPayload(), (res) => {
+    if (!res.ok) showError($('startHint'), res);
+  });
+});
 lockBtn.addEventListener('click', () => socket.emit('host:lock'));
 resetBtn.addEventListener('click', () => {
-  setQuestion(''); // also drops a question that was never opened
+  setEditor(newEditor(editor.type, editor.multiChoice)); // also drops a question that was never opened
   socket.emit('host:reset');
 });
-questionInput.addEventListener('input', () => setQuestion(questionInput.value, true));
+questionInput.addEventListener('input', () => {
+  editor.question = questionInput.value;
+  draftChanged();
+});
+for (const btn of typeButtons) {
+  btn.addEventListener('click', () => {
+    editor.type = btn.dataset.type;
+    draftChanged();
+  });
+}
+$('addOptionBtn').addEventListener('click', () => {
+  editor.options.push('');
+  draftChanged();
+  renderOptions();
+  optionList.lastElementChild.querySelector('[type=text]').focus();
+});
+$('multiChoiceToggle').addEventListener('change', (e) => {
+  editor.multiChoice = e.target.checked;
+  if (!editor.multiChoice) editor.correct = editor.correct.slice(0, 1);
+  draftChanged();
+  renderOptions();
+});
 $('multiToggle').addEventListener('change', (e) => {
   socket.emit('host:settings', { allowMultiple: e.target.checked });
 });
@@ -284,8 +417,12 @@ $('multiToggle').addEventListener('change', (e) => {
 socket.on('host:snapshot', (snap) => {
   const wasIdle = roundStatus === 'idle';
   roundStatus = snap.status;
-  if (roundStatus !== 'idle') setQuestion(snap.question);
-  else if (!wasIdle) setQuestion(''); // round cleared or new room; otherwise keep the draft
+  if (roundStatus !== 'idle') {
+    const { question, questionType: type, multiChoice, options, correct } = snap;
+    setEditor({ question, type, multiChoice, options, correct });
+  } else if (!wasIdle) {
+    setEditor(newEditor(editor.type, editor.multiChoice)); // round cleared or new room; otherwise keep the draft
+  }
   answers = snap.answers;
   players = snap.players;
   $('multiToggle').checked = snap.allowMultiple;
@@ -309,12 +446,17 @@ socket.on('host:players', (list) => {
 // langchange — static text is already re-translated by i18n.js; redo the dynamic parts.
 document.addEventListener('langchange', () => {
   renderStatus();
+  renderOptions();
   feedRows.clear(); // rebuild the rows with translated labels
   feed.replaceChildren();
   renderFeed(); // also re-renders the player list
 });
 
-questionInput.value = sessionStorage.getItem('aa-host-question') || '';
+try {
+  editor = { ...newEditor(), ...JSON.parse(sessionStorage.getItem('aa-host-draft')) };
+} catch {}
+questionInput.value = editor.question;
+renderOptions();
 
 // On (re)connect, reclaim our room if we already had one (survives page reloads).
 socket.on('connect', () => {
