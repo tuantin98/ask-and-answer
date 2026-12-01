@@ -1,5 +1,5 @@
 // Player client: join a room, wait for the host to open a round, submit an answer
-// (or several, if the host allows multiple answers).
+// (or several, if the host allows multiple answers), as plain text or as code.
 const socket = io();
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +15,7 @@ const answerInput = $('answerInput');
 const submitBtn = $('submitBtn');
 const answerError = $('answerError');
 const charCount = $('charCount');
+const modeButtons = document.querySelectorAll('.mode-switch button');
 const myAnswersEl = $('myAnswers');
 const myAnswersList = $('myAnswersList');
 
@@ -22,8 +23,13 @@ let session = null;        // { code, name } once joined
 let roundStatus = 'idle';  // mirrors the server: idle | open | locked
 let roundId = 0;           // changes whenever the host opens a new question
 let allowMultiple = false; // host setting: can we keep answering after the first submit?
-let mine = [];             // our answers this round, oldest first: [{ text, responseTime, attempt }]
+let mine = [];             // our answers this round, oldest first: [{ type, text, responseTime, attempt }]
 let renderedMine = 0;      // how many of them are already on screen
+
+const MAX_LENGTH = { text: 500, code: 5000 }; // keep in sync with MAX_ANSWER_LENGTH in server.js
+const INDENT = '  ';
+let mode = 'text';         // how the next answer is sent: text | code
+let tabLeaves = false;     // after Esc, Tab moves focus out of the code box instead of indenting
 
 // Prefill the room code from ?room=XXXXX (handy for sharing a link).
 const urlRoom = new URLSearchParams(location.search).get('room');
@@ -44,8 +50,9 @@ function renderMine() {
       const time = document.createElement('strong');
       time.textContent = `${a.responseTime.toFixed(2)}s`;
       meta.appendChild(time);
-      const text = document.createElement('div');
-      text.className = 'text';
+      const text = document.createElement(a.type === 'code' ? 'pre' : 'div');
+      text.className = a.type === 'code' ? 'code-block' : 'text';
+      if (a.type === 'code') text.tabIndex = 0; // scrollable by keyboard
       text.textContent = a.text;
       li.append(text, meta);
       return li;
@@ -58,7 +65,7 @@ function render(focus = true) {
   const latest = mine[mine.length - 1];
   const canAnswer = roundStatus === 'open' && (!latest || allowMultiple);
   answerInput.disabled = !canAnswer;
-  submitBtn.disabled = !canAnswer;
+  syncSubmit();
   renderMine();
 
   statusEl.className = 'status';
@@ -101,6 +108,7 @@ function join(code, name) {
     setI18nText(joinError, null);
     joinScreen.classList.add('hidden');
     gameScreen.classList.remove('hidden');
+    syncAnswerBox();
     render();
   });
 }
@@ -110,13 +118,80 @@ joinForm.addEventListener('submit', (e) => {
   join(roomCodeInput.value.trim().toUpperCase(), nameInput.value.trim());
 });
 
-// Grow the textarea with its content and show how many characters are left.
+function isTooLong() {
+  return answerInput.value.length > MAX_LENGTH[mode];
+}
+
+function syncSubmit() {
+  submitBtn.disabled = answerInput.disabled || isTooLong();
+}
+
+// Grow the textarea with its content and show how many characters are used.
 function syncAnswerBox() {
   answerInput.style.height = 'auto';
-  answerInput.style.height = `${answerInput.scrollHeight + 4}px`; // +4 for the 2px borders
+  // Borders plus the horizontal scrollbar, which scrollHeight leaves out.
+  const extra = answerInput.offsetHeight - answerInput.clientHeight;
+  if (answerInput.scrollHeight) answerInput.style.height = `${answerInput.scrollHeight + extra}px`;
+
   const len = answerInput.value.length;
-  charCount.textContent = `${len}/${answerInput.maxLength}`;
-  charCount.classList.toggle('near-limit', len >= answerInput.maxLength * 0.9);
+  const max = MAX_LENGTH[mode];
+  charCount.textContent = `${len}/${max}`;
+  charCount.classList.toggle('near-limit', len >= max * 0.9);
+  charCount.classList.toggle('over-limit', len > max);
+  if (len > max) setI18nText(answerError, 'err.answerTooLong', { max });
+  else if (answerError.dataset.i18n === 'err.answerTooLong') setI18nText(answerError, null);
+  syncSubmit();
+}
+
+// Switch between text and code; whatever is already typed stays.
+function setMode(next) {
+  mode = next === 'code' ? 'code' : 'text';
+  const isCode = mode === 'code';
+  tabLeaves = false;
+  for (const btn of modeButtons) btn.setAttribute('aria-pressed', btn.dataset.mode === mode);
+  answerInput.classList.toggle('code', isCode);
+  answerInput.wrap = isCode ? 'off' : 'soft';
+  answerInput.rows = isCode ? 6 : 2;
+  answerInput.spellcheck = !isCode;
+  answerInput.setAttribute('autocapitalize', isCode ? 'off' : 'sentences');
+  answerInput.setAttribute('autocorrect', isCode ? 'off' : 'on');
+  answerInput.dataset.i18nPlaceholder = isCode ? 'player.codePh' : 'player.answerPh';
+  answerInput.placeholder = t(answerInput.dataset.i18nPlaceholder);
+  syncAnswerBox();
+}
+
+for (const btn of modeButtons) {
+  btn.addEventListener('click', () => {
+    setMode(btn.dataset.mode);
+    try { localStorage.setItem('aa-answer-mode', mode); } catch {}
+    if (!answerInput.disabled) answerInput.focus();
+  });
+}
+
+// Replace the selection as if typed, so undo keeps working (execCommand is the only API for that).
+function insertText(text) {
+  if (!document.execCommand('insertText', false, text)) {
+    answerInput.setRangeText(text, answerInput.selectionStart, answerInput.selectionEnd, 'end');
+    syncAnswerBox();
+  }
+}
+
+// New line with the same indentation as the current one.
+function insertCodeNewline() {
+  const before = answerInput.value.slice(0, answerInput.selectionStart);
+  const line = before.slice(before.lastIndexOf('\n') + 1);
+  insertText('\n' + line.match(/^[ \t]*/)[0]);
+}
+
+// Indent at the caret, or every selected line when the selection spans several.
+function indentCode() {
+  const { value, selectionStart, selectionEnd } = answerInput;
+  if (!value.slice(selectionStart, selectionEnd).includes('\n')) return insertText(INDENT);
+  const start = value.slice(0, selectionStart).lastIndexOf('\n') + 1;
+  const indented = value.slice(start, selectionEnd).replace(/^(?=.)/gm, INDENT);
+  answerInput.setSelectionRange(start, selectionEnd);
+  insertText(indented);
+  answerInput.setSelectionRange(start, start + indented.length);
 }
 
 function clearAnswerBox() {
@@ -126,25 +201,36 @@ function clearAnswerBox() {
 
 answerInput.addEventListener('input', syncAnswerBox);
 
-// Enter sends, Shift+Enter adds a new line (ignored while an IME is composing, e.g. Vietnamese Telex).
+// Text: Enter sends, Shift+Enter adds a new line. Code: Enter adds an indented line, Ctrl/Cmd+Enter
+// sends, Tab indents. All ignored while an IME is composing (e.g. Vietnamese Telex).
 answerInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+  if (e.isComposing) return;
+  const leaving = tabLeaves && e.key === 'Tab';
+  tabLeaves = mode === 'code' && e.key === 'Escape';
+
+  if (e.key === 'Enter' && (mode === 'code' ? e.ctrlKey || e.metaKey : !e.shiftKey)) {
     e.preventDefault();
     answerForm.requestSubmit();
+  } else if (mode === 'code' && e.key === 'Enter') {
+    e.preventDefault();
+    insertCodeNewline();
+  } else if (mode === 'code' && e.key === 'Tab' && !e.shiftKey && !leaving) {
+    e.preventDefault();
+    indentCode();
   }
 });
 
 answerForm.addEventListener('submit', (e) => {
   e.preventDefault();
-  const text = answerInput.value.trim();
-  if (!text || submitBtn.disabled) return;
+  const text = answerInput.value; // the server trims it (code keeps its indentation)
+  if (!text.trim() || submitBtn.disabled) return;
 
   answerInput.disabled = true; // lock immediately to prevent double-submits
   submitBtn.disabled = true;
   setI18nText(answerError, null);
 
   // player:answer — send the text; the server replies with our response time.
-  socket.emit('player:answer', { text }, (res) => {
+  socket.emit('player:answer', { text, type: mode }, (res) => {
     if (res.ok) {
       mine.push(res.answer);
       clearAnswerBox();
@@ -184,6 +270,11 @@ socket.on('room:closed', () => {
 document.addEventListener('langchange', () => {
   if (session) render(false);
 });
+
+// Restore the last answer type used on this device.
+let savedMode = null;
+try { savedMode = localStorage.getItem('aa-answer-mode'); } catch {}
+setMode(savedMode);
 
 // On (re)connect, automatically rejoin the last room (survives reloads and network blips).
 socket.on('connect', () => {

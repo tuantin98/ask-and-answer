@@ -29,6 +29,10 @@ const STRINGS = {
     'player.roomClosed': 'Phòng đã đóng.',
     'player.yourAnswers': 'Câu trả lời của bạn',
     'player.attempt': 'Lần {n}',
+    'player.answerType': 'Dạng trả lời',
+    'player.modeText': 'Văn bản',
+    'player.modeCode': 'Code',
+    'player.codePh': 'Nhập code... (Enter: xuống dòng, Ctrl+Enter: gửi)',
 
     'host.title': 'Ask & Answer – Host',
     'host.subtitle': 'Tạo phòng, mở câu hỏi và xem câu trả lời theo thời gian thực.',
@@ -53,6 +57,11 @@ const STRINGS = {
     'host.attempt': ' (lần {n})',
     'host.joinedAt': 'Thời điểm vào phòng',
     'host.answeredTimes': 'Đã trả lời {n} lần',
+    'host.copy': 'Sao chép',
+    'host.copied': 'Đã sao chép',
+    'host.copyFailed': 'Không sao chép được',
+    'host.showMore': 'Xem thêm ({n} dòng)',
+    'host.showLess': 'Thu gọn',
 
     'err.roomGone': 'Phòng không còn tồn tại.',
     'err.roomNotFound': 'Mã phòng không tồn tại.',
@@ -63,6 +72,7 @@ const STRINGS = {
     'err.emptyAnswer': 'Câu trả lời không được để trống.',
     'err.alreadyAnswered': 'Bạn đã gửi câu trả lời rồi.',
     'err.tooManyAnswers': 'Tối đa {max} lần trả lời mỗi câu.',
+    'err.answerTooLong': 'Câu trả lời quá dài (tối đa {max} ký tự).',
   },
 
   en: {
@@ -88,6 +98,10 @@ const STRINGS = {
     'player.roomClosed': 'The room has been closed.',
     'player.yourAnswers': ({ n }) => (n === 1 ? 'Your answer' : 'Your answers'),
     'player.attempt': 'Attempt {n}',
+    'player.answerType': 'Answer type',
+    'player.modeText': 'Text',
+    'player.modeCode': 'Code',
+    'player.codePh': 'Type your code... (Enter: new line, Ctrl+Enter: send)',
 
     'host.title': 'Ask & Answer – Host',
     'host.subtitle': 'Create a room, open questions and watch answers arrive in real time.',
@@ -112,6 +126,11 @@ const STRINGS = {
     'host.attempt': ' (attempt {n})',
     'host.joinedAt': 'Joined at',
     'host.answeredTimes': ({ n }) => `Answered ${n === 1 ? 'once' : `${n} times`}`,
+    'host.copy': 'Copy',
+    'host.copied': 'Copied',
+    'host.copyFailed': 'Copy failed',
+    'host.showMore': 'Show more ({n} lines)',
+    'host.showLess': 'Show less',
 
     'err.roomGone': 'This room no longer exists.',
     'err.roomNotFound': 'Room code not found.',
@@ -122,6 +141,7 @@ const STRINGS = {
     'err.emptyAnswer': 'Your answer cannot be empty.',
     'err.alreadyAnswered': 'You have already answered.',
     'err.tooManyAnswers': 'At most {max} answers per question.',
+    'err.answerTooLong': 'Your answer is too long (max {max} characters).',
   },
 
   fr: {
@@ -146,6 +166,10 @@ const STRINGS = {
     'player.roomClosed': 'La salle a été fermée.',
     'player.yourAnswers': ({ n }) => (n === 1 ? 'Votre réponse' : 'Vos réponses'),
     'player.attempt': 'Essai {n}',
+    'player.answerType': 'Type de réponse',
+    'player.modeText': 'Texte',
+    'player.modeCode': 'Code',
+    'player.codePh': 'Tapez votre code... (Entrée : nouvelle ligne, Ctrl+Entrée : envoyer)',
 
     'host.title': 'Ask & Answer – Hôte',
     'host.subtitle': 'Créez une salle, ouvrez des questions et suivez les réponses en temps réel.',
@@ -171,6 +195,11 @@ const STRINGS = {
     'host.attempt': ' (essai {n})',
     'host.joinedAt': "Heure d'arrivée",
     'host.answeredTimes': 'A répondu {n} fois',
+    'host.copy': 'Copier',
+    'host.copied': 'Copié',
+    'host.copyFailed': 'Échec de la copie',
+    'host.showMore': 'Voir plus ({n} lignes)',
+    'host.showLess': 'Voir moins',
 
     'err.roomGone': "Cette salle n'existe plus.",
     'err.roomNotFound': 'Code de salle introuvable.',
@@ -181,6 +210,7 @@ const STRINGS = {
     'err.emptyAnswer': 'La réponse ne peut pas être vide.',
     'err.alreadyAnswered': 'Vous avez déjà répondu.',
     'err.tooManyAnswers': '{max} réponses maximum par question.',
+    'err.answerTooLong': 'La réponse est trop longue ({max} caractères maximum).',
   },
 };
 
