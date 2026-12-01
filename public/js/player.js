@@ -155,7 +155,7 @@ function setMode(next) {
   for (const btn of modeButtons) btn.setAttribute('aria-pressed', btn.dataset.mode === mode);
   answerInput.classList.toggle('code', isCode);
   answerInput.wrap = isCode ? 'off' : 'soft';
-  answerInput.rows = isCode ? 6 : 2;
+  answerInput.rows = isCode ? 12 : 5;
   answerInput.spellcheck = !isCode;
   answerInput.setAttribute('autocapitalize', isCode ? 'off' : 'sentences');
   answerInput.setAttribute('autocorrect', isCode ? 'off' : 'on');
