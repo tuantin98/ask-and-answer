@@ -37,6 +37,11 @@
           <div id="status" class="status" style="margin:0;flex:1">Chưa mở câu hỏi</div>
           <div id="timer" class="timer">0.00s</div>
         </div>
+        <div class="question-field">
+          <label for="questionInput" data-i18n="host.question">Nội dung câu hỏi (không bắt buộc)</label>
+          <textarea id="questionInput" rows="2" autocomplete="off" placeholder="Nhập câu hỏi, người chơi sẽ thấy khi bạn mở câu hỏi" data-i18n-placeholder="host.questionPh"></textarea>
+          <div id="questionCount" class="char-count">0/2000</div>
+        </div>
         <div class="controls">
           <button id="startBtn" class="green">MỞ CÂU HỎI</button>
           <button id="lockBtn" class="orange" disabled data-i18n="host.lock">KHÓA / DỪNG</button>

@@ -9,6 +9,7 @@ const timerEl = $('timer');
 const startBtn = $('startBtn');
 const lockBtn = $('lockBtn');
 const resetBtn = $('resetBtn');
+const questionInput = $('questionInput');
 const feed = $('feed');
 
 let roomCode = sessionStorage.getItem('aa-host-room');
@@ -20,6 +21,7 @@ let timerStart = null;   // local performance.now() matching the server's startT
 let rafId = null;
 const feedRows = new Map();     // answer key -> its <li>, reused so scroll and selection survive new answers
 const expandedCode = new Set(); // keys of code answers the host expanded
+const MAX_QUESTION_LENGTH = 2000; // keep in sync with MAX_QUESTION_LENGTH in server.js
 const COLLAPSED_LINES = 12;     // longer code starts collapsed (see .code-block.collapsed)
 
 // ---------------------------------------------------------------- rendering
@@ -29,8 +31,33 @@ function renderStatus() {
   statusEl.textContent = t(`host.status.${roundStatus}`);
   lockBtn.disabled = roundStatus !== 'open';
   // Reopening a locked round resumes it (answers kept); only "XÓA LƯỢT" clears them.
-  startBtn.disabled = roundStatus === 'open';
+  startBtn.disabled = roundStatus === 'open' || isQuestionTooLong();
+  // The question is fixed once players have seen it; clearing the round allows a new one.
+  questionInput.readOnly = roundStatus !== 'idle';
   startBtn.textContent = t(roundStatus === 'locked' ? 'host.reopen' : 'host.start');
+}
+
+function isQuestionTooLong() {
+  return roundStatus === 'idle' && questionInput.value.length > MAX_QUESTION_LENGTH;
+}
+
+// Grow the question box with its content, show its length, and block opening when it is too long.
+function syncQuestionBox() {
+  questionInput.style.height = 'auto';
+  const extra = questionInput.offsetHeight - questionInput.clientHeight;
+  if (questionInput.scrollHeight) questionInput.style.height = `${questionInput.scrollHeight + extra}px`;
+  const len = questionInput.value.length;
+  $('questionCount').textContent = `${len}/${MAX_QUESTION_LENGTH}`;
+  $('questionCount').classList.toggle('over-limit', len > MAX_QUESTION_LENGTH);
+  renderStatus();
+}
+
+// The draft (a question not opened yet) survives a page reload.
+function setQuestion(text, draft) {
+  questionInput.value = text;
+  if (draft) sessionStorage.setItem('aa-host-question', text);
+  else sessionStorage.removeItem('aa-host-question');
+  syncQuestionBox();
 }
 
 function answerKey(a) {
@@ -217,6 +244,7 @@ function showRoom(code) {
   $('roomCode').textContent = code;
   createScreen.classList.add('hidden');
   roomScreen.classList.remove('hidden');
+  syncQuestionBox();
 }
 
 // `res` is the failed server reply whose error should be shown.
@@ -239,9 +267,13 @@ $('createBtn').addEventListener('click', createRoom);
 $('newRoomBtn').addEventListener('click', () => {
   if (confirm(t('host.confirmNewRoom'))) createRoom();
 });
-startBtn.addEventListener('click', () => socket.emit('host:start'));
+startBtn.addEventListener('click', () => socket.emit('host:start', { question: questionInput.value }));
 lockBtn.addEventListener('click', () => socket.emit('host:lock'));
-resetBtn.addEventListener('click', () => socket.emit('host:reset'));
+resetBtn.addEventListener('click', () => {
+  setQuestion(''); // also drops a question that was never opened
+  socket.emit('host:reset');
+});
+questionInput.addEventListener('input', () => setQuestion(questionInput.value, true));
 $('multiToggle').addEventListener('change', (e) => {
   socket.emit('host:settings', { allowMultiple: e.target.checked });
 });
@@ -250,7 +282,10 @@ $('multiToggle').addEventListener('change', (e) => {
 
 // host:snapshot — full room state (after create, rejoin, start, lock, reset).
 socket.on('host:snapshot', (snap) => {
+  const wasIdle = roundStatus === 'idle';
   roundStatus = snap.status;
+  if (roundStatus !== 'idle') setQuestion(snap.question);
+  else if (!wasIdle) setQuestion(''); // round cleared or new room; otherwise keep the draft
   answers = snap.answers;
   players = snap.players;
   $('multiToggle').checked = snap.allowMultiple;
@@ -278,6 +313,8 @@ document.addEventListener('langchange', () => {
   feed.replaceChildren();
   renderFeed(); // also re-renders the player list
 });
+
+questionInput.value = sessionStorage.getItem('aa-host-question') || '';
 
 // On (re)connect, reclaim our room if we already had one (survives page reloads).
 socket.on('connect', () => {

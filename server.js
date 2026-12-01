@@ -9,6 +9,7 @@ const { Server } = require('socket.io');
 
 const PORT = process.env.PORT || 3000;
 const MAX_ANSWER_LENGTH = { text: 500, code: 5000 }; // keep in sync with MAX_LENGTH in public/js/player.js
+const MAX_QUESTION_LENGTH = 2000; // keep in sync with MAX_QUESTION_LENGTH in public/js/host.js
 const MAX_NAME_LENGTH = 30;
 const ROOM_TTL_MS = 10 * 60 * 1000; // delete a room 10 minutes after its host disconnects
 const MAX_ANSWERS_PER_ROUND = 20; // per-player cap when multiple answers are allowed
@@ -28,6 +29,7 @@ app.get('/host', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host
  *   startTime: number | null,            // Date.now() when the round was opened (shifted forward by paused time)
  *   pausedAt: number | null,             // Date.now() when the round was locked; null otherwise
  *   roundId: number,                     // increments on every "start" so clients can detect a new round
+ *   question: string,                    // shown to players from "start" until "reset"; may be empty
  *   allowMultiple: boolean,              // host setting: may a player answer more than once per round?
  *   players: Map<socketId, { name, joinedAt }>,
  *   answers: [{ name, type: 'text' | 'code', text, responseTime, attempt }],
@@ -50,7 +52,14 @@ function publicState(room) {
   // `elapsed` lets clients run a local timer without relying on synced clocks.
   // A locked round stays frozen at the moment it was locked.
   const elapsed = room.startTime ? ((room.pausedAt ?? Date.now()) - room.startTime) / 1000 : 0;
-  return { code: room.code, status: room.status, roundId: room.roundId, allowMultiple: room.allowMultiple, elapsed };
+  return {
+    code: room.code,
+    status: room.status,
+    roundId: room.roundId,
+    question: room.question,
+    allowMultiple: room.allowMultiple,
+    elapsed,
+  };
 }
 
 // Connected players in join order: [{ name, joinedAt }].
@@ -106,6 +115,7 @@ io.on('connection', (socket) => {
       startTime: null,
       pausedAt: null,
       roundId: 0,
+      question: '',
       allowMultiple: false,
       players: new Map(),
       answers: [],
@@ -135,8 +145,8 @@ io.on('connection', (socket) => {
   };
 
   // host:start — open a new round, or resume a locked one keeping its answers.
-  // Answers are only ever cleared by host:reset.
-  socket.on('host:start', () => {
+  // Answers and the question are only ever cleared by host:reset.
+  socket.on('host:start', (payload) => {
     const room = hostedRoom();
     if (!room || room.status === 'open') return;
     if (room.status === 'locked') {
@@ -145,6 +155,7 @@ io.on('connection', (socket) => {
     } else {
       room.startTime = Date.now();
       room.roundId += 1;
+      room.question = cleanAnswer(payload?.question, 'code').slice(0, MAX_QUESTION_LENGTH); // keeps indentation
     }
     room.status = 'open';
     room.pausedAt = null;
@@ -171,13 +182,14 @@ io.on('connection', (socket) => {
     emitHostSnapshot(room);
   });
 
-  // host:reset — clear answers and go back to "waiting" for the next question.
+  // host:reset — clear the question and answers, and go back to "waiting" for the next question.
   socket.on('host:reset', () => {
     const room = hostedRoom();
     if (!room) return;
     room.status = 'idle';
     room.startTime = null;
     room.pausedAt = null;
+    room.question = '';
     room.answers = [];
     room.answerCounts.clear();
     broadcastRoundState(room);
