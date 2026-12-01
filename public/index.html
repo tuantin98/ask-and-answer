@@ -36,7 +36,12 @@
       </div>
       <div id="status" class="status">Đang chờ Host mở câu hỏi...</div>
       <form id="answerForm">
-        <textarea id="answerInput" rows="2" maxlength="500" autocomplete="off" placeholder="Nhập câu trả lời... (Shift+Enter để xuống dòng)" data-i18n-placeholder="player.answerPh" disabled></textarea>
+        <div class="mode-switch" role="group" data-i18n-aria-label="player.answerType" aria-label="Dạng trả lời">
+          <button type="button" data-mode="text" aria-pressed="true" data-i18n="player.modeText">Văn bản</button>
+          <button type="button" data-mode="code" aria-pressed="false" data-i18n="player.modeCode">Code</button>
+        </div>
+        <!-- No maxlength: it would silently cut pasted code. player.js blocks sending instead. -->
+        <textarea id="answerInput" rows="2" autocomplete="off" placeholder="Nhập câu trả lời... (Shift+Enter để xuống dòng)" data-i18n-placeholder="player.answerPh" disabled></textarea>
         <div id="charCount" class="char-count">0/500</div>
         <button id="submitBtn" type="submit" class="full green" disabled data-i18n="player.submit">GỬI CÂU TRẢ LỜI</button>
         <p id="answerError" class="error"></p>

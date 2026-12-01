@@ -18,6 +18,9 @@ let knownPlayers = new Set(); // names already rendered, so only newcomers anima
 let roundStatus = 'idle';
 let timerStart = null;   // local performance.now() matching the server's startTime
 let rafId = null;
+const feedRows = new Map();     // answer key -> its <li>, reused so scroll and selection survive new answers
+const expandedCode = new Set(); // keys of code answers the host expanded
+const COLLAPSED_LINES = 12;     // longer code starts collapsed (see .code-block.collapsed)
 
 // ---------------------------------------------------------------- rendering
 
@@ -30,16 +33,93 @@ function renderStatus() {
   startBtn.textContent = t(roundStatus === 'locked' ? 'host.reopen' : 'host.start');
 }
 
-function answerRow(a, index) {
+function answerKey(a) {
+  return `${a.name}|${a.attempt}|${a.responseTime}`;
+}
+
+// The Clipboard API needs HTTPS or localhost; fall back for plain-http Wi-Fi play.
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  }
+}
+
+function smallButton(label) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'small';
+  btn.textContent = label;
+  return btn;
+}
+
+// A code answer: label and copy button, the code itself, and an expand button when it is long.
+function codeAnswer(a) {
+  const key = answerKey(a);
+  const box = document.createElement('div');
+  box.className = 'answer';
+
+  const bar = document.createElement('div');
+  bar.className = 'code-bar';
+  const tag = document.createElement('span');
+  tag.className = 'code-tag';
+  tag.textContent = 'CODE';
+  const copy = smallButton(t('host.copy'));
+  copy.addEventListener('click', async () => {
+    copy.textContent = t((await copyText(a.text)) ? 'host.copied' : 'host.copyFailed');
+    setTimeout(() => { copy.textContent = t('host.copy'); }, 1500);
+  });
+  bar.append(tag, copy);
+
+  const pre = document.createElement('pre');
+  pre.className = 'code-block';
+  pre.tabIndex = 0; // scrollable by keyboard
+  pre.textContent = a.text;
+  box.append(bar, pre);
+
+  const lines = a.text.split('\n').length;
+  if (lines > COLLAPSED_LINES) {
+    const more = smallButton('');
+    const update = () => {
+      const expanded = expandedCode.has(key);
+      pre.classList.toggle('collapsed', !expanded);
+      more.textContent = expanded ? t('host.showLess') : t('host.showMore', { n: lines });
+      more.setAttribute('aria-expanded', expanded);
+    };
+    more.addEventListener('click', () => {
+      if (!expandedCode.delete(key)) expandedCode.add(key);
+      update();
+    });
+    update();
+    box.appendChild(more);
+  }
+  return box;
+}
+
+function answerRow(a) {
   const li = document.createElement('li');
   // textContent (not innerHTML) so player input can never inject HTML.
   const cells = [
-    ['rank', `#${index + 1}`],
+    ['rank', ''], // filled in by renderFeed
     ['name', a.name],
     ['answer', a.text],
     ['time', `${a.responseTime.toFixed(2)}s`],
   ];
   for (const [cls, text] of cells) {
+    if (cls === 'answer' && a.type === 'code') {
+      li.classList.add('code-row');
+      li.appendChild(codeAnswer(a));
+      continue;
+    }
     const span = document.createElement('span');
     span.className = cls;
     span.textContent = text;
@@ -63,7 +143,20 @@ function answerCounts() {
 
 function renderFeed() {
   answers.sort((a, b) => a.responseTime - b.responseTime); // fastest on top
-  feed.replaceChildren(...answers.map(answerRow));
+  const keys = new Set(answers.map(answerKey));
+  for (const [key, li] of feedRows) {
+    if (keys.has(key)) continue;
+    li.remove();
+    feedRows.delete(key);
+    expandedCode.delete(key);
+  }
+  answers.forEach((a, i) => {
+    const key = answerKey(a);
+    if (!feedRows.has(key)) feedRows.set(key, answerRow(a));
+    const li = feedRows.get(key);
+    li.querySelector('.rank').textContent = `#${i + 1}`;
+    if (feed.children[i] !== li) feed.insertBefore(li, feed.children[i] ?? null);
+  });
   const people = answerCounts().size;
   $('answerCount').textContent = t('host.answerCount', { people, total: answers.length });
   $('emptyFeed').classList.toggle('hidden', answers.length > 0);
@@ -181,6 +274,8 @@ socket.on('host:players', (list) => {
 // langchange — static text is already re-translated by i18n.js; redo the dynamic parts.
 document.addEventListener('langchange', () => {
   renderStatus();
+  feedRows.clear(); // rebuild the rows with translated labels
+  feed.replaceChildren();
   renderFeed(); // also re-renders the player list
 });
 

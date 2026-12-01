@@ -60,8 +60,12 @@ Thêm/sửa bản dịch trong `public/js/i18n.js`. Server chỉ trả về mã 
 1. Host mở `/host` → bấm **TẠO PHÒNG** → đọc mã phòng cho người chơi.
 2. Người chơi nhập mã phòng + họ tên → **VÀO PHÒNG**. Ô trả lời bị khóa, hiển thị "Đang chờ Host mở câu hỏi...".
 3. Host đọc câu hỏi rồi bấm **MỞ CÂU HỎI** → ô trả lời của người chơi được mở.
-4. Người chơi nhập đáp án (tối đa 500 ký tự, Shift+Enter để xuống dòng), bấm **GỬI** hoặc Enter → ô khóa lại, hiện "Đã gửi thành công! Thời gian: X.XX giây". Bên dưới có mục **Câu trả lời của bạn** để xem lại các đáp án đã gửi trong câu hiện tại (vẫn còn khi tải lại trang; được xóa khi Host bấm XÓA LƯỢT). Mỗi người chỉ gửi 1 lần/câu.
-5. Màn hình Host hiện câu trả lời ngay lập tức, người nhanh nhất ở trên cùng.
+4. Người chơi chọn dạng trả lời rồi nhập đáp án:
+   - **Văn bản**: tối đa 500 ký tự, Enter để gửi, Shift+Enter để xuống dòng.
+   - **Code**: tối đa 5000 ký tự, giữ nguyên thụt lề; Enter xuống dòng, Tab thụt lề (Esc rồi Tab để rời ô), Ctrl/Cmd+Enter để gửi. Code chỉ được hiển thị, không bao giờ được chạy.
+
+   Bấm **GỬI** → ô khóa lại, hiện "Đã gửi thành công! Thời gian: X.XX giây". Bên dưới có mục **Câu trả lời của bạn** để xem lại các đáp án đã gửi trong câu hiện tại (vẫn còn khi tải lại trang; được xóa khi Host bấm XÓA LƯỢT). Mỗi người chỉ gửi 1 lần/câu.
+5. Màn hình Host hiện câu trả lời ngay lập tức, người nhanh nhất ở trên cùng. Câu trả lời dạng code có nút **Sao chép**, code dài hơn 12 dòng được thu gọn.
 6. **KHÓA / DỪNG** để tạm ngừng nhận đáp án; bấm **MỞ LẠI** để tiếp tục câu hiện tại (giữ nguyên danh sách đã trả lời, đồng hồ chạy tiếp). **XÓA LƯỢT** là cách duy nhất để xóa danh sách và chờ câu tiếp theo.
 
 Host hoặc người chơi tải lại trang vẫn tự động vào lại phòng cũ. Phòng bị xóa sau 10 phút nếu Host rời đi.
@@ -92,7 +96,7 @@ Host hoặc người chơi tải lại trang vẫn tự động vào lại phòn
 | `host:lock` | Host → Server | Khóa/tạm dừng, không nhận đáp án nữa |
 | `host:reset` | Host → Server | Xóa đáp án, về trạng thái chờ |
 | `player:join` | Player → Server | Vào phòng với mã + tên (tên không được trùng) |
-| `player:answer` | Player → Server | Gửi đáp án; server tính `responseTime = (Date.now() - startTime) / 1000` |
+| `player:answer` | Player → Server | Gửi đáp án `text` kèm `type` (`text` hoặc `code`); server tính `responseTime = (Date.now() - startTime) / 1000` |
 | `round:state` | Server → Players | Trạng thái lượt: `idle` / `open` / `locked` |
 | `host:answer` | Server → Host | Một đáp án mới (đẩy ngay khi nhận) |
 | `host:snapshot` | Server → Host | Toàn bộ trạng thái phòng |

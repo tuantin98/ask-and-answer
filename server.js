@@ -8,7 +8,7 @@ const express = require('express');
 const { Server } = require('socket.io');
 
 const PORT = process.env.PORT || 3000;
-const MAX_ANSWER_LENGTH = 500; // keep in sync with maxlength on #answerInput in public/index.html
+const MAX_ANSWER_LENGTH = { text: 500, code: 5000 }; // keep in sync with MAX_LENGTH in public/js/player.js
 const MAX_NAME_LENGTH = 30;
 const ROOM_TTL_MS = 10 * 60 * 1000; // delete a room 10 minutes after its host disconnects
 const MAX_ANSWERS_PER_ROUND = 20; // per-player cap when multiple answers are allowed
@@ -30,7 +30,7 @@ app.get('/host', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host
  *   roundId: number,                     // increments on every "start" so clients can detect a new round
  *   allowMultiple: boolean,              // host setting: may a player answer more than once per round?
  *   players: Map<socketId, { name, joinedAt }>,
- *   answers: [{ name, text, responseTime, attempt }],
+ *   answers: [{ name, type: 'text' | 'code', text, responseTime, attempt }],
  *   answerCounts: Map<lowercased name, number>  // answers per player this round
  * }
  */
@@ -58,11 +58,11 @@ function playerList(room) {
   return [...room.players.values()];
 }
 
-// A player's answers this round, oldest first: [{ text, responseTime, attempt }].
+// A player's answers this round, oldest first: [{ type, text, responseTime, attempt }].
 function myAnswers(room, name) {
   return room.answers
     .filter((a) => a.name.toLowerCase() === name.toLowerCase())
-    .map(({ text, responseTime, attempt }) => ({ text, responseTime, attempt }));
+    .map(({ type, text, responseTime, attempt }) => ({ type, text, responseTime, attempt }));
 }
 
 // Send the full room snapshot to the host (used on create/rejoin/reset).
@@ -82,6 +82,14 @@ function broadcastRoundState(room) {
 
 function clean(str, maxLen) {
   return String(str ?? '').trim().slice(0, maxLen);
+}
+
+// Answers may span lines. Text is trimmed and runs of blank lines are squeezed; code keeps its
+// indentation and inner blank lines, losing only the blank lines around it.
+function cleanAnswer(str, type) {
+  const text = String(str ?? '').replace(/\r\n?/g, '\n');
+  if (type === 'code') return text.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+  return text.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 io.on('connection', (socket) => {
@@ -205,17 +213,20 @@ io.on('connection', (socket) => {
     if (room.hostSocketId) io.to(room.hostSocketId).emit('host:players', playerList(room));
   });
 
-  // player:answer — submit a text answer; the server computes the response time.
-  socket.on('player:answer', ({ text } = {}, ack) => {
+  // player:answer — submit a text or code answer; the server computes the response time.
+  socket.on('player:answer', ({ text, type } = {}, ack) => {
     const receivedAt = Date.now(); // capture first, before any other work
     const room = rooms[socket.data.playerOf];
     const name = socket.data.name;
     if (!room || !name) return ack?.({ ok: false, error: 'notJoined' });
     if (room.status !== 'open') return ack?.({ ok: false, error: 'notOpen' });
 
-    // Answers may span lines: normalize line endings and squeeze runs of blank lines.
-    text = clean(String(text ?? '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n'), MAX_ANSWER_LENGTH);
+    type = type === 'code' ? 'code' : 'text';
+    text = cleanAnswer(text, type);
     if (!text) return ack?.({ ok: false, error: 'emptyAnswer' });
+    if (text.length > MAX_ANSWER_LENGTH[type]) {
+      return ack?.({ ok: false, error: 'answerTooLong', max: MAX_ANSWER_LENGTH[type] });
+    }
 
     const key = name.toLowerCase();
     const count = room.answerCounts.get(key) || 0;
@@ -224,11 +235,11 @@ io.on('connection', (socket) => {
       return ack?.({ ok: false, error: 'tooManyAnswers', max: MAX_ANSWERS_PER_ROUND });
     }
 
-    const answer = { name, text, responseTime: (receivedAt - room.startTime) / 1000, attempt: count + 1 };
+    const answer = { name, type, text, responseTime: (receivedAt - room.startTime) / 1000, attempt: count + 1 };
     room.answerCounts.set(key, answer.attempt);
     room.answers.push(answer); // arrival order == time order, so the list stays sorted
 
-    ack?.({ ok: true, answer: { text, responseTime: answer.responseTime, attempt: answer.attempt } });
+    ack?.({ ok: true, answer: { type, text, responseTime: answer.responseTime, attempt: answer.attempt } });
     // Push the new answer to the host immediately.
     if (room.hostSocketId) io.to(room.hostSocketId).emit('host:answer', answer);
   });
