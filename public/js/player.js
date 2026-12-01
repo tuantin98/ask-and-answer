@@ -22,6 +22,7 @@ const myAnswersList = $('myAnswersList');
 let session = null;        // { code, name } once joined
 let roundStatus = 'idle';  // mirrors the server: idle | open | locked
 let roundId = 0;           // changes whenever the host opens a new question
+let question = '';         // set by the host when opening the round; may be empty
 let allowMultiple = false; // host setting: can we keep answering after the first submit?
 let mine = [];             // our answers this round, oldest first: [{ type, text, responseTime, attempt }]
 let renderedMine = 0;      // how many of them are already on screen
@@ -67,6 +68,8 @@ function render(focus = true) {
   answerInput.disabled = !canAnswer;
   syncSubmit();
   renderMine();
+  $('question').classList.toggle('hidden', !question);
+  $('questionText').textContent = question; // textContent (not innerHTML): host input
 
   statusEl.className = 'status';
   if (latest) {
@@ -100,6 +103,7 @@ function join(code, name) {
     sessionStorage.setItem('aa-player', JSON.stringify(session));
     roundStatus = res.state.status;
     roundId = res.state.roundId;
+    question = res.state.question;
     allowMultiple = res.state.allowMultiple;
     mine = res.myAnswers || [];
 
@@ -252,6 +256,7 @@ socket.on('round:state', (state) => {
   if (state.status === 'idle') mine = []; // host cleared the round
   roundId = state.roundId;
   roundStatus = state.status;
+  question = state.question;
   allowMultiple = state.allowMultiple;
   render();
 });

@@ -145,6 +145,11 @@ button.small:hover:not(:disabled) { background: #475569; }
 .status.locked { background: #fee2e2; color: var(--red); }
 .status.sent { background: #e0e7ff; color: var(--primary); }
 
+/* Player: the host's question */
+.question { border-left: 4px solid var(--primary); background: #f4f5fb; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.question h2 { font-size: 0.8rem; margin: 0 0 4px; color: var(--muted); }
+.question .text { font-size: 1.1rem; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+
 .room-meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.9rem; margin-bottom: 12px; }
 
 /* Host */
@@ -155,6 +160,9 @@ button.small:hover:not(:disabled) { background: #475569; }
   color: var(--primary);
   margin: 4px 0;
 }
+.question-field { margin-bottom: 14px; }
+.question-field label { margin-top: 0; }
+.question-field textarea:read-only { background: #eef0f6; }
 .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .timer { font-variant-numeric: tabular-nums; font-size: 1.4rem; font-weight: 700; }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
