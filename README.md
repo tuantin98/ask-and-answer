@@ -59,14 +59,14 @@ Thêm/sửa bản dịch trong `public/js/i18n.js`. Server chỉ trả về mã 
 ## Cách chơi
 1. Host mở `/host` → bấm **TẠO PHÒNG** → đọc mã phòng cho người chơi.
 2. Người chơi nhập mã phòng + họ tên → **VÀO PHÒNG**. Ô trả lời bị khóa, hiển thị "Đang chờ Host mở câu hỏi...".
-3. Host nhập nội dung câu hỏi (không bắt buộc, tối đa 2000 ký tự) hoặc đọc câu hỏi, rồi bấm **MỞ CÂU HỎI** → người chơi thấy câu hỏi và ô trả lời được mở. Nội dung không sửa được cho đến khi **XÓA LƯỢT**.
-4. Người chơi chọn dạng trả lời rồi nhập đáp án:
+3. Host chọn dạng câu hỏi: **Tự luận** (người chơi tự viết) hoặc **Trắc nghiệm**. Với trắc nghiệm, Host phải điền 2–8 lựa chọn (dòng trống được bỏ qua), đánh dấu đáp án đúng, và có thể cho phép chọn nhiều đáp án. Host nhập nội dung câu hỏi (không bắt buộc, tối đa 2000 ký tự) hoặc đọc câu hỏi, rồi bấm **MỞ CÂU HỎI** → người chơi thấy câu hỏi và ô trả lời được mở. Nội dung không sửa được cho đến khi **XÓA LƯỢT**.
+4. Với câu trắc nghiệm, người chơi chọn đáp án rồi bấm **GỬI**; đáp án đúng chỉ được gửi tới người chơi khi Host khóa câu hỏi. Với câu tự luận, người chơi chọn dạng trả lời rồi nhập đáp án:
    - **Văn bản**: tối đa 500 ký tự, Enter để gửi, Shift+Enter để xuống dòng.
    - **Code**: tối đa 5000 ký tự, giữ nguyên thụt lề; Enter xuống dòng, Tab thụt lề (Esc rồi Tab để rời ô), Ctrl/Cmd+Enter để gửi. Code chỉ được hiển thị, không bao giờ được chạy.
 
    Bấm **GỬI** → ô khóa lại, hiện "Đã gửi thành công! Thời gian: X.XX giây". Bên dưới có mục **Câu trả lời của bạn** để xem lại các đáp án đã gửi trong câu hiện tại (vẫn còn khi tải lại trang; được xóa khi Host bấm XÓA LƯỢT). Mỗi người chỉ gửi 1 lần/câu.
 5. Màn hình Host hiện câu trả lời ngay lập tức, người nhanh nhất ở trên cùng. Câu trả lời dạng code có nút **Sao chép**, code dài hơn 12 dòng được thu gọn.
-6. **KHÓA / DỪNG** để tạm ngừng nhận đáp án; bấm **MỞ LẠI** để tiếp tục câu hiện tại (giữ nguyên danh sách đã trả lời, đồng hồ chạy tiếp). **XÓA LƯỢT** là cách duy nhất để xóa câu hỏi, danh sách trả lời và chờ câu tiếp theo.
+6. **KHÓA / DỪNG** để tạm ngừng nhận đáp án; bấm **MỞ LẠI** để tiếp tục câu hiện tại (giữ nguyên danh sách đã trả lời, đồng hồ chạy tiếp). Câu trắc nghiệm không mở lại được vì khóa sẽ hiện đáp án đúng. **XÓA LƯỢT** là cách duy nhất để xóa câu hỏi, danh sách trả lời và chờ câu tiếp theo.
 
 Host hoặc người chơi tải lại trang vẫn tự động vào lại phòng cũ. Phòng bị xóa sau 10 phút nếu Host rời đi.
 
@@ -92,11 +92,11 @@ Host hoặc người chơi tải lại trang vẫn tự động vào lại phòn
 |---|---|---|
 | `host:create` | Host → Server | Tạo phòng, trả về mã phòng |
 | `host:rejoin` | Host → Server | Lấy lại phòng sau khi tải lại trang |
-| `host:start` | Host → Server | Mở câu hỏi mới kèm `question` (lưu `startTime = Date.now()`), hoặc mở lại câu đang khóa (giữ đáp án, bỏ qua thời gian tạm dừng) |
+| `host:start` | Host → Server | Mở câu hỏi mới kèm `question`, `type` (`free` hoặc `choice`), `options`, `correct`, `multiChoice` (lưu `startTime = Date.now()`), hoặc mở lại câu đang khóa (giữ đáp án, bỏ qua thời gian tạm dừng) |
 | `host:lock` | Host → Server | Khóa/tạm dừng, không nhận đáp án nữa |
 | `host:reset` | Host → Server | Xóa câu hỏi và đáp án, về trạng thái chờ |
 | `player:join` | Player → Server | Vào phòng với mã + tên (tên không được trùng) |
-| `player:answer` | Player → Server | Gửi đáp án `text` kèm `type` (`text` hoặc `code`); server tính `responseTime = (Date.now() - startTime) / 1000` |
+| `player:answer` | Player → Server | Gửi đáp án `text` kèm `type` (`text` hoặc `code`), hoặc `choices` với câu trắc nghiệm; server tính `responseTime = (Date.now() - startTime) / 1000` |
 | `round:state` | Server → Players | Trạng thái lượt (`idle` / `open` / `locked`) và nội dung câu hỏi |
 | `host:answer` | Server → Host | Một đáp án mới (đẩy ngay khi nhận) |
 | `host:snapshot` | Server → Host | Toàn bộ trạng thái phòng |
